@@ -164,13 +164,27 @@ $('shutter').onclick=async()=>{
 };
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';setFacingUI();if(live)startCam();else if(mode!=='photo')ui('shoot')};
 $('left').onclick=()=>{if(mode==='photo'){if(live)startCam();else $('cam').click()}else $('gal').click()};
-async function save(){
-  const blob=await getBlob(),file=new File([blob],fname(),{type:'image/jpeg'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:'Merry Christmas 2026'});return}catch(e){if(e.name==='AbortError')return}
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function save(){
+  const url=cv.toDataURL('image/jpeg',0.92),bin=atob(url.split(',')[1]),a8=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)a8[i]=bin.charCodeAt(i);
+  const blob=new Blob([a8],{type:'image/jpeg'}),name=fname(),file=new File([blob],name,{type:'image/jpeg'});
+  if(IOS&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:'Merry Christmas 2026'}).catch(e=>{if(e.name!=='AbortError')showHold(url,'Press and hold the picture, then choose “Save to Photos”.')});
+    return;
   }
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
-  $('cap').textContent='Downloaded! Check your Downloads or Files app.';
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  showHold(url,'Saved to your Downloads ✓ (it also shows in Gallery). If not, press and hold the picture and choose “Download image”.',file);
+}
+function showHold(url,msg,file){
+  let o=$('hold');
+  if(!o){o=document.createElement('div');o.id='hold';o.style.cssText='position:fixed;inset:0;background:#000e;display:grid;place-items:center;padding:20px;z-index:9;text-align:center;color:#fff;font-weight:700';document.body.appendChild(o)}
+  o.innerHTML='<div><img style="max-width:100%;max-height:66svh;border-radius:12px" alt="Your framed Christmas photo"><p style="margin:12px auto;max-width:340px"></p><div style="display:flex;gap:10px;justify-content:center"><button id="hshare" style="font:800 16px Nunito,sans-serif;border:0;border-radius:999px;padding:12px 24px;background:#a8182a;color:#fff">Share</button><button id="hdone" style="font:800 16px Nunito,sans-serif;border:0;border-radius:999px;padding:12px 28px;background:#fff;color:#2b1a14">Done</button></div></div>';
+  o.querySelector('img').src=url;o.querySelector('p').textContent=msg;
+  const sb=$('hshare');
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]}))sb.onclick=()=>navigator.share({files:[file],title:'Merry Christmas 2026'}).catch(()=>{});else sb.remove();
+  $('hdone').onclick=()=>o.remove();
 }
 }
 </script>
