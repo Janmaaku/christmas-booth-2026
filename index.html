@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Merry Christmas 2026 photo booth</title>
+<meta name="description" content="Take a photo and it lands in our Merry Christmas 2026 frame automatically.">
+<meta property="og:title" content="Merry Christmas 2026 photo booth">
+<meta property="og:description" content="Take a photo and it lands in the Christmas frame automatically.">
+<meta name="theme-color" content="#a8182a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lobster&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f7efe2;--ink:#2b1a14;--red:#a8182a;--pine:#2f5d34;--gold:#d9a531;--card:#fffaf2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,label.btn{font:800 17px Nunito,system-ui,sans-serif;border:0;border-radius:999px;min-height:52px;padding:0 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;-webkit-tap-highlight-color:transparent}
+button:focus-visible,label.btn:focus-within{outline:3px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.5}
+header{background:var(--red);color:#fff;padding:16px 16px 12px;text-align:center}
+h1{font:400 clamp(30px,8vw,46px)/1.05 Lobster,cursive;margin:0}
+header p{margin:4px 0 0;opacity:.9}
+main{max-width:560px;margin:0 auto;padding:14px 14px 40px}
+.stage{position:relative;background:#fff;border-radius:18px;box-shadow:0 6px 24px #0003;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:auto}
+video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.hint{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;color:var(--pine);font-weight:800;width:62%;pointer-events:none}
+.hint b{display:block;font:400 28px/1.1 Lobster,cursive;color:var(--red)}
+.count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font:400 min(40vw,220px)/1 Lobster,cursive;color:#fff;text-shadow:0 4px 18px #000a;pointer-events:none}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.row>*{flex:1 1 140px}
+.go{background:var(--red);color:#fff}
+.alt{background:var(--pine);color:#fff}
+.ghost,label.ghost{background:transparent;color:var(--ink);border:2px solid currentColor}
+.big{min-height:64px;font-size:20px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.zoom{display:flex;align-items:center;gap:12px;margin-top:12px;font-weight:700}
+.zoom input{flex:1;accent-color:var(--red);height:44px}
+.note{font-size:14px;opacity:.8;margin:10px 0 0;text-align:center}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Merry Christmas booth</h1><p>Take a photo and it lands in the frame automatically</p></header>
+<main>
+<div class="stage" id="stage">
+<canvas id="cv" width="1024" height="1536" aria-label="Framed photo preview"></canvas>
+<video id="vid" playsinline muted autoplay></video>
+<div class="hint" id="hint"><b>Smile!</b>Tap “Start camera” below</div>
+<div class="count" id="count"></div>
+<div class="flash" id="flash"></div>
+</div>
+
+<!-- step 1: start -->
+<div id="s-start" class="row">
+<button class="go big" id="start">📷 Start camera</button>
+</div>
+
+<!-- step 2: live -->
+<div id="s-live" hidden>
+<div class="row">
+<button class="go big" id="snap">Take photo (3‑2‑1)</button>
+</div>
+<div class="row">
+<button class="alt" id="flip">Switch camera</button>
+<button class="ghost" id="now">Take now</button>
+</div>
+</div>
+
+<!-- fallback when the live camera is blocked -->
+<div id="s-fallback" hidden>
+<p class="note" id="fbmsg">Live camera isn't available here, so use your phone's camera instead.</p>
+<div class="row">
+<label class="btn go">📷 Selfie camera<input type="file" id="selfie" accept="image/*" capture="user"></label>
+<label class="btn alt">Back camera<input type="file" id="back" accept="image/*" capture="environment"></label>
+</div>
+</div>
+
+<!-- step 3: review -->
+<div id="s-review" hidden>
+<div class="zoom"><span>Zoom</span><input type="range" id="z" min="1" max="3" step="0.01" value="1" aria-label="Zoom"></div>
+<p class="note">Drag the photo to move it. Pinch or use the slider to zoom.</p>
+<div class="row">
+<button class="go" id="share">Save / Share</button>
+<button class="alt" id="dl">Download</button>
+</div>
+<div class="row">
+<button class="ghost" id="again">Next photo</button>
+</div>
+<p class="note" id="savemsg">Tip: on iPhone tap “Save / Share”, then “Save Image” to put it in Photos.</p>
+</div>
+
+<div class="row"><label class="btn ghost" style="flex:1 1 100%;min-height:44px;font-size:15px">Use a photo from gallery<input type="file" id="gal" accept="image/*"></label></div>
+<p class="note">Photos stay on this phone. Nothing is uploaded.</p>
+</main>
+<script>
+{
+const W={x:57,y:359,w:905,h:1024};          // open window inside the frame
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
+const frame=new Image();frame.onload=()=>draw();frame.src='frame.webp';
+let mode='idle',stream=null,facing='user',photo=null,mirror=false,zoom=1,ox=0,oy=0,raf=0;
+
+function show(step){for(const s of ['start','live','fallback','review'])$('s-'+s).hidden=s!==step}
+
+function placeCover(sw,sh){
+  const s=Math.max(W.w/sw,W.h/sh)*zoom,dw=sw*s,dh=sh*s;
+  const mx=(dw-W.w)/2,my=(dh-W.h)/2;
+  ox=Math.max(-mx,Math.min(mx,ox));oy=Math.max(-my,Math.min(my,oy));
+  return [W.x+(W.w-dw)/2+ox,W.y+(W.h-dh)/2+oy,dw,dh];
+}
+function drawSrc(src,sw,sh,flip){
+  const [x,y,w,h]=placeCover(sw,sh);
+  ctx.save();ctx.beginPath();ctx.rect(W.x,W.y,W.w,W.h);ctx.clip();
+  if(flip){ctx.translate(x*2+w,0);ctx.scale(-1,1)}
+  ctx.drawImage(src,x,y,w,h);ctx.restore();
+}
+function draw(){
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,1024,1536);
+  if(mode==='live'&&vid.videoWidth)drawSrc(vid,vid.videoWidth,vid.videoHeight,facing==='user');
+  else if(photo)drawSrc(photo,photo.width,photo.height,mirror);
+  if(frame.complete&&frame.naturalWidth)ctx.drawImage(frame,0,0,1024,1536);
+}
+function loop(){draw();raf=requestAnimationFrame(loop)}
+
+async function startCam(){
+  stopCam();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1920}},audio:false});
+    vid.srcObject=stream;await vid.play();
+    mode='live';zoom=1;ox=0;oy=0;$('z').value=1;$('hint').hidden=true;
+    show('live');cancelAnimationFrame(raf);loop();
+  }catch(e){
+    $('fbmsg').textContent=e&&e.name==='NotAllowedError'
+      ?'Camera permission was blocked. Allow the camera in your browser settings, or use your phone camera below.'
+      :'Live camera isn\'t available here, so use your phone\'s camera instead.';
+    show('fallback');
+  }
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}cancelAnimationFrame(raf)}
+
+function freeze(){
+  const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;
+  c.getContext('2d').drawImage(vid,0,0);
+  photo=c;mirror=facing==='user';
+  const keep=[zoom,ox,oy];stopCam();mode='photo';[zoom,ox,oy]=keep;
+  const f=$('flash');f.style.opacity=1;setTimeout(()=>f.style.opacity=0,60);
+  draw();show('review');
+}
+let counting=false;
+function countdown(){
+  if(counting||mode!=='live')return;counting=true;
+  const el=$('count');let n=3;el.style.display='flex';el.textContent=n;
+  const t=setInterval(()=>{n--;if(n>0){el.textContent=n}else{clearInterval(t);el.style.display='none';counting=false;freeze()}},1000);
+}
+
+async function loadFile(file){
+  if(!file)return;
+  let img;
+  try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)})}
+  stopCam();mode='photo';photo=img;mirror=false;zoom=1;ox=0;
+  const s=Math.max(W.w/img.width,W.h/img.height);oy=(img.height*s-W.h)/2*0.35;
+  $('z').value=1;$('hint').hidden=true;draw();show('review');
+}
+
+$('start').onclick=startCam;
+$('snap').onclick=countdown;
+$('now').onclick=()=>{if(mode==='live')freeze()};
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
+$('again').onclick=()=>{photo=null;startCam()};
+for(const id of ['selfie','back','gal'])$(id).addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
+$('z').addEventListener('input',e=>{zoom=+e.target.value;if(mode!=='live')draw()});
+
+// drag + pinch
+const stage=$('stage'),pts=new Map();let pinch0=0,zoom0=1;
+stage.addEventListener('pointerdown',e=>{if(mode==='idle')return;stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2){pinch0=dist();zoom0=zoom}});
+stage.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;
+  const p=pts.get(e.pointerId),k=1024/stage.clientWidth,flip=(mode==='live'&&facing==='user')||(mode==='photo'&&mirror)?-1:1;
+  if(pts.size===1){ox+=(e.clientX-p.x)*k*flip;oy+=(e.clientY-p.y)*k}
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2&&pinch0){zoom=Math.max(1,Math.min(3,zoom0*dist()/pinch0));$('z').value=zoom}
+  if(mode!=='live')draw();
+});
+const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch0=0};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+function dist(){const [a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)}
+
+// save
+const getBlob=()=>new Promise(r=>cv.toBlob(r,'image/jpeg',0.92));
+const fname=()=>'merry-christmas-2026-'+Date.now()+'.jpg';
+$('share').onclick=async()=>{
+  const blob=await getBlob(),file=new File([blob],fname(),{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:'Merry Christmas 2026'});return}catch(e){if(e.name==='AbortError')return}
+  }
+  download(blob);
+};
+$('dl').onclick=async()=>download(await getBlob());
+function download(blob){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  $('savemsg').textContent='Downloaded! Check your Downloads or Files app.';
+}
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){show('fallback')}
+}
+</script>
+</body>
+</html>
